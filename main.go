@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -20,25 +22,41 @@ func main() {
 
 	metricQueue := make(chan Metric, 1000)
 
+	registerMetrics(metricQueue)
+
 	go processMetrics(metricQueue, redisClient)
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /health", healthHandler)
+	mux.Handle(
+		"GET /health",
+		instrumentHandler("/health", healthHandler),
+	)
 
-	mux.HandleFunc("POST /analyze", func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		analyzeHandler(w, r, metricQueue)
-	})
+	mux.Handle(
+		"POST /analyze",
+		instrumentHandler("/analyze", func(
+			w http.ResponseWriter,
+			r *http.Request,
+		) {
+			analyzeHandler(w, r, metricQueue)
+		}),
+	)
 
-	mux.HandleFunc("GET /latest", func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		latestHandler(w, r, redisClient)
-	})
+	mux.Handle(
+		"GET /latest",
+		instrumentHandler("/latest", func(
+			w http.ResponseWriter,
+			r *http.Request,
+		) {
+			latestHandler(w, r, redisClient)
+		}),
+	)
+
+	mux.Handle(
+		"GET /metrics",
+		promhttp.Handler(),
+	)
 
 	server := &http.Server{
 		Addr:              ":8080",

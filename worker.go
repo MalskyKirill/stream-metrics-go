@@ -23,6 +23,8 @@ func processMetrics(
 	for metric := range queue {
 
 		if window.IsFull() {
+			metricsAnalyzed.Inc()
+
 			avgCPU := window.AverageCPU()
 			avgRPS := window.AverageRPS()
 
@@ -52,11 +54,23 @@ func processMetrics(
 				Instance:   instance,
 			}
 
-			if err := SaveAnalytics(client, result); err != nil {
+			if err := SaveAnalytics(
+				client, result,
+			); err != nil {
+				redisOperations.WithLabelValues(
+					"set", "error",
+				).Inc()
+
 				log.Printf("Redis save error: %v", err)
+			} else {
+				redisOperations.WithLabelValues(
+					"set", "success",
+				).Inc()
 			}
 
 			if cpuScore.Anomaly || rpsScore.Anomaly {
+				anomaliesTotal.Inc()
+
 				log.Printf(
 					"Anomaly detected: CPU=%.2f, RPS=%.2f, "+
 						"CPUScore=%+v, RPSScore=%+v",
@@ -76,5 +90,10 @@ func processMetrics(
 		}
 
 		window.Add(metric)
+
+		rollingAverageCPU.Set(window.AverageCPU())
+		rollingAverageRPS.Set(window.AverageRPS())
+
+		metricsProcessed.Inc()
 	}
 }

@@ -104,6 +104,10 @@ func latestHandler(
 	)
 
 	if errors.Is(err, redis.Nil) {
+		redisOperations.WithLabelValues(
+			"get", "miss",
+		).Inc()
+
 		http.Error(
 			w,
 			"Analytics not available yet",
@@ -113,6 +117,10 @@ func latestHandler(
 	}
 
 	if err != nil {
+		redisOperations.WithLabelValues(
+			"get", "error",
+		).Inc()
+
 		log.Printf("Redis read error: %v", err)
 
 		http.Error(
@@ -122,6 +130,10 @@ func latestHandler(
 		)
 		return
 	}
+
+	redisOperations.WithLabelValues(
+		"get", "hit",
+	).Inc()
 
 	w.Header().Set(
 		"Content-Type",
