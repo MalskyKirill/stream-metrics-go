@@ -1,22 +1,46 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	signalCtx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
 	redisClient, err := NewRedisClient()
 
 	if err != nil {
-		log.Fatalf("Redis connection failed: %v", err)
+		return fmt.Errorf("Redis connection failed: %w", err)
 	}
 
-	defer redisClient.Close()
+	defer func() {
+		if err := redisClient.Close(); err != nil {
+			log.Printf("Redis close error: %v", err)
+		} else {
+			log.Println("Redis connection closed")
+		}
+	}()
 
 	log.Println("Redis connected successfully")
 
@@ -24,7 +48,15 @@ func main() {
 
 	registerMetrics(metricQueue)
 
-	go processMetrics(metricQueue, redisClient)
+	workerDone := make(chan struct{})
+
+	go func() {
+		defer close(workerDone)
+
+		processMetrics(metricQueue, redisClient)
+
+		log.Println("Analytics worker stopped")
+	}()
 
 	mux := http.NewServeMux()
 
@@ -66,9 +98,70 @@ func main() {
 		WriteTimeout:      10 * time.Second,
 	}
 
-	log.Println("Server started on port 8080")
+	serverErrors := make(chan error, 1)
 
-	log.Fatal(server.ListenAndServe())
+	go func() {
+		log.Println("Starting server on port 8080")
+
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	var serveErr error
+
+	select {
+	case <-signalCtx.Done():
+		log.Println("Shutdown signal received")
+
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			serveErr = err
+		}
+	}
+
+	stop()
+
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		server.Close()
+
+		return fmt.Errorf("HTTP shutdown failed: %w", err)
+	}
+
+	log.Println("HTTP server stopped")
+
+	log.Printf(
+		"Draining metric queue: %d pending events",
+		len(metricQueue),
+	)
+
+	close(metricQueue)
+
+	drainCtx, drainCancel := context.WithTimeout(
+		context.Background(),
+		15*time.Second,
+	)
+	defer drainCancel()
+
+	select {
+	case <-workerDone:
+		log.Println("All queued metrics processed")
+
+	case <-drainCtx.Done():
+		return fmt.Errorf("worker shutdown timeout")
+	}
+
+	if serveErr != nil {
+		return serveErr
+	}
+
+	log.Println("Graceful shutdown completed")
+
+	return nil
 }
 
 func healthHandler(
