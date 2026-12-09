@@ -21,7 +21,7 @@ spec:
 
       containers:
         - name: stream-metrics-go
-          image: malskykirill/stream-metrics-go:1.0
+          image: malskykirill/stream-metrics-go:1.1
           imagePullPolicy: IfNotPresent
 
           ports:
