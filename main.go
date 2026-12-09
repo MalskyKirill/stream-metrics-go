@@ -44,6 +44,14 @@ func run() error {
 
 	log.Println("Redis connected successfully")
 
+	stopPprof, err := startPprof()
+
+	if err != nil {
+		return fmt.Errorf("pprof startup failed: %w", err)
+	}
+
+	defer stopPprof()
+
 	metricQueue := make(chan Metric, 1000)
 
 	registerMetrics(metricQueue)
