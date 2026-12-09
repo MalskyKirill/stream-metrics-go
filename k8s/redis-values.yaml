@@ -26,3 +26,9 @@ master:
 
 metrics:
   enabled: false
+
+commonConfiguration: |-
+  appendonly yes
+  save ""
+  maxmemory 64mb
+  maxmemory-policy allkeys-lru
