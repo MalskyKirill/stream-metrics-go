@@ -1,0 +1,88 @@
+server:
+  retention: "2h"
+
+  persistentVolume:
+    enabled: false
+
+  global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+alertmanager:
+  enabled: true
+  persistence:
+    enabled: false
+
+kube-state-metrics:
+  enabled: true
+  fullnameOverride: stream-kube-state-metrics
+
+prometheus-node-exporter:
+  enabled: false
+
+prometheus-pushgateway:
+  enabled: false
+
+scrapeConfigs:
+  kubernetes-api-servers:
+    enabled: false
+  kubernetes-nodes:
+    enabled: false
+  kubernetes-nodes-cadvisor:
+    enabled: false
+  kubernetes-service-endpoints:
+    enabled: false
+  kubernetes-service-endpoints-slow:
+    enabled: false
+
+extraScrapeConfigs: |
+  - job_name: stream-metrics-go
+    metrics_path: /metrics
+
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - default
+
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: stream-metrics-go
+
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        action: keep
+        regex: "8080"
+
+      - source_labels: [__meta_kubernetes_pod_phase]
+        action: keep
+        regex: Running
+
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets:
+          - stream-kube-state-metrics.monitoring.svc.cluster.local:8080
+
+serverFiles:
+  alerting_rules.yml:
+    groups:
+      - name: stream-alerts
+        rules:
+          - alert: HighAnomalyRate
+            expr: sum(increase(anomalies_total{job="stream-metrics-go"}[1m])) > 5
+            labels:
+              severity: warning
+            annotations:
+              summary: "More than 5 anomalies per minute"
+              description: "Abnormal stream metrics detected"
