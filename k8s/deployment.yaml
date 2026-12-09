@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: stream-metrics-go
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: stream-metrics-go
+
+  template:
+    metadata:
+      labels:
+        app: stream-metrics-go
+
+    spec:
+      terminationGracePeriodSeconds: 30
+
+      containers:
+        - name: stream-metrics-go
+          image: malskykirill/stream-metrics-go:1.0
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 8080
+
+          envFrom:
+            - configMapRef:
+                name: stream-config
+
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "128Mi"
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10

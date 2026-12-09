@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: stream-metrics-go
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: stream-metrics-go
+
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

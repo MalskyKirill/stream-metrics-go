@@ -24,3 +24,16 @@ coverage.html
 
 # Env
 .env
+
+coverage.out
+
+.env
+.env.*
+
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.pdf
+*.docx
+*.pptx
