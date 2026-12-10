@@ -100,6 +100,9 @@ func TestSyntheticAnalytics(t *testing.T) {
 	var tp, tn, fp, fn int
 	var cpuHits, rpsHits int
 
+	var cpuErrorSum, rpsErrorSum float64
+	var cpuCount, rpsCount int
+
 	for i := 1; i <= total; i++ {
 		metric := normalMetric()
 
@@ -160,6 +163,21 @@ func TestSyntheticAnalytics(t *testing.T) {
 			rpsHits++
 		}
 
+		// Absolute percentage errors
+		if metric.CPU != 0 {
+			cpuErrorSum += math.Abs(
+				(metric.CPU - avgCPU) / metric.CPU,
+			)
+			cpuCount++
+		}
+
+		if metric.RPS != 0 {
+			rpsErrorSum += math.Abs(
+				(metric.RPS - avgRPS) / metric.RPS,
+			)
+			rpsCount++
+		}
+
 		window.Add(metric)
 	}
 
@@ -170,6 +188,14 @@ func TestSyntheticAnalytics(t *testing.T) {
 	cpuAccuracy := float64(cpuHits) / float64(total)
 	rpsAccuracy := float64(rpsHits) / float64(total)
 
+	// MAPE is undefined for zero actual values
+	if cpuCount == 0 || rpsCount == 0 {
+		t.Fatal("no valid observations for MAPE")
+	}
+
+	cpuMAPE := cpuErrorSum / float64(cpuCount) * 100
+	rpsMAPE := rpsErrorSum / float64(rpsCount) * 100
+
 	t.Logf("Total events: %d", total)
 	t.Logf("TP=%d TN=%d FP=%d FN=%d", tp, tn, fp, fn)
 
@@ -179,6 +205,15 @@ func TestSyntheticAnalytics(t *testing.T) {
 
 	t.Logf("CPU forecast accuracy: %.2f%%", cpuAccuracy*100)
 	t.Logf("RPS forecast accuracy: %.2f%%", rpsAccuracy*100)
+
+	t.Logf("CPU MAPE: %.2f%%", cpuMAPE)
+	t.Logf("RPS MAPE: %.2f%%", rpsMAPE)
+
+	t.Logf(
+		"MAPE observations: CPU=%d, RPS=%d",
+		cpuCount,
+		rpsCount,
+	)
 
 	if accuracy <= 0.70 {
 		t.Errorf("accuracy must exceed 70%%")
@@ -194,5 +229,21 @@ func TestSyntheticAnalytics(t *testing.T) {
 
 	if cpuAccuracy <= 0.70 || rpsAccuracy <= 0.70 {
 		t.Errorf("forecast accuracy must exceed 70%%")
+	}
+
+	if math.IsNaN(cpuMAPE) || math.IsInf(cpuMAPE, 0) ||
+		cpuMAPE >= 30 {
+		t.Errorf(
+			"CPU MAPE must be below 30%%, got %.2f%%",
+			cpuMAPE,
+		)
+	}
+
+	if math.IsNaN(rpsMAPE) || math.IsInf(rpsMAPE, 0) ||
+		rpsMAPE >= 30 {
+		t.Errorf(
+			"RPS MAPE must be below 30%%, got %.2f%%",
+			rpsMAPE,
+		)
 	}
 }
