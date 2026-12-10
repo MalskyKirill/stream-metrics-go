@@ -5,10 +5,13 @@ import (
 	"errors"
 	"io"
 	"log"
+	"math"
 	"net/http"
 
 	"github.com/redis/go-redis/v9"
 )
+
+const MaxRPS = 1_000_000_000
 
 func analyzeHandler(w http.ResponseWriter,
 	r *http.Request,
@@ -59,9 +62,16 @@ func analyzeHandler(w http.ResponseWriter,
 		return
 	}
 
-	if metric.RPS < 0 {
-		http.Error(w, "RPS не может быть отрицательным",
-			http.StatusBadRequest)
+	if math.IsNaN(metric.RPS) ||
+		math.IsInf(metric.RPS, 0) ||
+		metric.RPS < 0 ||
+		metric.RPS > MaxRPS {
+
+		http.Error(
+			w,
+			"RPS должен быть в диапазоне от 0 до 1000000000",
+			http.StatusBadRequest,
+		)
 		return
 	}
 
